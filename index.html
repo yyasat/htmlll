@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>代码辑录 | Minimalist Editor</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&family=Noto+Sans+SC:wght@300;400&display=swap');
+
+        :root {
+            --bg-color: #fcfcfc;
+            --main-text: #1a1a1a;
+            --sub-text: #999;
+            --line: #eee;
+            --accent: #d2b48c; /* 莫兰迪色系点缀 */
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--main-text);
+            font-family: 'Noto Sans SC', sans-serif;
+            display: flex;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 850px;
+            display: flex;
+            flex-direction: column;
+            padding: 40px 20px;
+        }
+
+        /* 杂志风头部 */
+        header {
+            border-bottom: 1px solid var(--main-text);
+            padding-bottom: 10px;
+            margin-bottom: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        .title {
+            font-family: 'Noto Serif SC', serif;
+            font-size: 1.2rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+        }
+
+        .date {
+            font-size: 0.7rem;
+            color: var(--sub-text);
+            letter-spacing: 1px;
+        }
+
+        /* 有序工具栏 */
+        .toolbar {
+            display: flex;
+            gap: 25px;
+            margin-bottom: 15px;
+        }
+
+        .btn {
+            background: none;
+            border: none;
+            font-size: 0.8rem;
+            color: var(--main-text);
+            cursor: pointer;
+            padding: 0;
+            transition: all 0.3s;
+            position: relative;
+        }
+
+        .btn:hover { color: var(--sub-text); }
+
+        /* 强调色按钮 - 快速保存 */
+        .btn-primary {
+            font-weight: bold;
+            color: #b8860b;
+        }
+
+        /* 编辑器 */
+        .editor-box {
+            flex: 1;
+            border: 1px solid var(--line);
+            background: #fff;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.02);
+        }
+
+        textarea {
+            width: 100%;
+            height: 100%;
+            padding: 25px;
+            border: none;
+            outline: none;
+            resize: none;
+            font-family: 'Menlo', 'Monaco', 'Consolas', monospace;
+            font-size: 13px; /* 调小字号 */
+            line-height: 1.8;
+            color: #333;
+        }
+
+        footer {
+            margin-top: 15px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.7rem;
+            color: var(--sub-text);
+            border-top: 1px solid var(--line);
+            padding-top: 10px;
+        }
+
+        #fileInput { display: none; }
+
+        /* 状态提示 */
+        #status-tag {
+            font-size: 0.65rem;
+            padding: 2px 8px;
+            background: #f0f0f0;
+            border-radius: 10px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <div class="title">灵感文档 · 存档</div>
+            <div class="date" id="current-date">2023.10.27</div>
+        </header>
+
+        <nav class="toolbar">
+            <button class="btn" onclick="newDoc()">新建</button>
+            <button class="btn" onclick="document.getElementById('fileInput').click()">导入</button>
+            <button class="btn" onclick="saveAs()">另存为...</button>
+            <button class="btn btn-primary" onclick="quickSave()" id="save-btn">快速保存 (延续路径)</button>
+            <span id="status-tag">已就绪</span>
+        </nav>
+
+        <div class="editor-box">
+            <textarea id="editor" spellcheck="false" placeholder="在此处键入代码..."></textarea>
+        </div>
+
+        <footer>
+            <div id="info-text">未选择文件</div>
+            <div>CSS / HTML / JS EDITOR</div>
+        </footer>
+    </div>
+
+    <input type="file" id="fileInput" accept=".html,.txt" onchange="handleImport(event)">
+
+    <script>
+        const editor = document.getElementById('editor');
+        const infoText = document.getElementById('info-text');
+        const statusTag = document.getElementById('status-tag');
+        let fileHandle = null; // 用于存储文件句柄，实现“延续路径”
+
+        // 设置日期
+        document.getElementById('current-date').innerText = new Date().toLocaleDateString('zh-CN').replace(/\//g, '.');
+
+        // 1. 导入文件
+        function handleImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                editor.value = e.target.result;
+                showStatus("导入成功");
+                infoText.innerText = `当前编辑: ${file.name}`;
+            };
+            reader.readAsText(file);
+        }
+
+        // 2. 另存为 (首次选择路径)
+        async function saveAs() {
+            const content = editor.value;
+            try {
+                fileHandle = await window.showSaveFilePicker({
+                    suggestedName: '新文档.html',
+                    types: [{
+                        description: 'HTML文件',
+                        accept: {'text/html': ['.html']},
+                    }],
+                });
+                await writeFile(fileHandle, content);
+                showStatus("保存成功");
+                infoText.innerText = `已链接至: ${fileHandle.name}`;
+            } catch (err) {
+                console.log("用户取消");
+            }
+        }
+
+        // 3. 快速保存 (延续路径，不弹窗)
+        async function quickSave() {
+            const content = editor.value;
+            
+            // 如果之前没存过，就走另存为流程
+            if (!fileHandle) {
+                await saveAs();
+                return;
+            }
+
+            try {
+                await writeFile(fileHandle, content);
+                showStatus("已更新保存");
+            } catch (err) {
+                // 如果因为页面刷新导致权限失效
+                if (err.name === 'NotAllowedError') {
+                    fileHandle = null; 
+                    await saveAs();
+                } else {
+                    alert("保存失败: " + err.message);
+                }
+            }
+        }
+
+        // 核心写入函数
+        async function writeFile(handle, contents) {
+            const writable = await handle.createWritable();
+            await writable.write(contents);
+            await writable.close();
+        }
+
+        function newDoc() {
+            if (confirm("确定新建吗？")) {
+                editor.value = "";
+                fileHandle = null;
+                infoText.innerText = "未选择文件";
+            }
+        }
+
+        function showStatus(msg) {
+            statusTag.innerText = msg;
+            statusTag.style.display = 'inline-block';
+            setTimeout(() => statusTag.style.display = 'none', 2000);
+        }
+
+        // 快捷键支持 (Ctrl+S 触发快速保存)
+        window.addEventListener('keydown', e => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                e.preventDefault();
+                quickSave();
+            }
+        });
+    </script>
+</body>
+</html>
